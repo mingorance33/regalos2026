@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Editor Rápido de Hoja</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; padding: 12px; background: #f4f6f8; color: #222; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    h1 { font-size: 1.1rem; margin: 0; }
+    .status { font-size: 0.8rem; padding: 4px 8px; border-radius: 4px; background: #e0e0e0; }
+
+    .table-container {
+      overflow-x: auto;
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      -webkit-overflow-scrolling: touch;
+      user-select: none;
+    }
+
+    table {
+      border-collapse: collapse;
+      table-layout: fixed; /* Clave para permitir redimensionamiento libre */
+      width: max-content;
+    }
+
+    th, td {
+      border: 1px solid #e1e4e8;
+      padding: 6px 8px;
+      font-size: 0.9rem;
+      vertical-align: middle;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    th {
+      background: #fafbfc;
+      position: relative;
+      font-weight: 600;
+      z-index: 1;
+      padding-right: 18px; /* Espacio para no tapar el tirador */
+    }
+
+    /* Tirador táctil para arrastrar y cambiar ancho */
+    .resizer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 16px; /* Ancho táctil generoso para el dedo */
+      height: 100%;
+      cursor: col-resize;
+      touch-action: none;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .resizer::after {
+      content: "";
+      width: 3px;
+      height: 60%;
+      background-color: #cbd5e1;
+      border-radius: 2px;
+    }
+
+    .resizer.resizing::after, .resizer:hover::after {
+      background-color: #0066cc;
+      width: 4px;
+      height: 100%;
+    }
+
+    input.cell-edit {
+      width: 100%;
+      border: 1px solid transparent;
+      padding: 6px;
+      font-size: 0.9rem;
+      background: transparent;
+      border-radius: 4px;
+      text-align: inherit;
+    }
+
+    input.cell-edit:focus {
+      background: #fff;
+      border-color: #0066cc;
+      outline: none;
+      box-shadow: 0 0 0 2px rgba(0, 102, 204, 0.2);
+    }
+
+    .saving { background: #fff8db !important; }
+    .saved { background: #e6ffed !important; transition: background 0.5s ease; }
+
+    .btn-refresh {
+      background: #0066cc;
+      color: #fff;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Editor Móvil</h1>
+    <div>
+      <span id="status" class="status">Cargando...</span>
+      <button class="btn-refresh" onclick="loadData()">Recargar</button>
+    </div>
+  </header>
+
+  <div class="table-container">
+    <table id="grid"></table>
+  </div>
+
+  <script>
+    // Tu URL de Google Apps Script
+     const API_URL = "https://script.google.com/macros/s/AKfycbzmocgboGFqikIzXgVS5PAv9pwEPThr1svVdwEmmXHxe51-Xdho04TY4xklrp6N8M8t/exec";
+
+    async function loadData() {
+      const statusEl = document.getElementById("status");
+      statusEl.textContent = "Sincronizando...";
+      statusEl.style.background = "#fff3cd";
+
+      try {
+        const res = await fetch(API_URL);
+        const json = await res.json();
+
+        if (json.status === "success") {
+          renderTable(json.data);
+          statusEl.textContent = "Conectado";
+          statusEl.style.background = "#d4edda";
+        } else {
+          throw new Error(json.message);
+        }
+      } catch (err) {
+        statusEl.textContent = "Error al cargar";
+        statusEl.style.background = "#f8d7da";
+        console.error(err);
+      }
+    }
+
+    function renderTable(rows) {
+      const table = document.getElementById("grid");
+      table.innerHTML = "";
+
+      rows.forEach((row, rIdx) => {
+        const tr = document.createElement("tr");
+
+        row.forEach((cellVal, cIdx) => {
+          const el = rIdx === 0 ? document.createElement("th") : document.createElement("td");
+
+          if (rIdx === 0) {
+            // Contenedor de texto del encabezado
+            const spanText = document.createElement("span");
+            spanText.textContent = cellVal;
+            el.appendChild(spanText);
+
+            // Ancho inicial por defecto (primera columna más ancha, resto compacta)
+            if (cIdx === 0) {
+              el.style.width = "240px";
+            } else {
+              el.style.width = "90px";
+            }
+
+            // Tirador para redimensionar la columna
+            const resizer = document.createElement("div");
+            resizer.className = "resizer";
+            el.appendChild(resizer);
+            attachResizable(resizer, el);
+
+          } else {
+            const input = document.createElement("input");
+            input.className = "cell-edit";
+            input.value = cellVal !== undefined ? cellVal : "";
+
+            input.dataset.row = rIdx + 1;
+            input.dataset.col = cIdx + 1;
+            input.dataset.original = input.value;
+
+            input.addEventListener("change", () => updateCell(input));
+            input.addEventListener("keydown", (e) => {
+              if (e.key === "Enter") input.blur();
+            });
+
+            el.appendChild(input);
+          }
+          tr.appendChild(el);
+        });
+        table.appendChild(tr);
+      });
+    }
+
+    // Lógica para redimensionar con el ratón o con el dedo
+    function attachResizable(resizer, th) {
+      let startX, startWidth;
+
+      const onStart = (clientX) => {
+        startX = clientX;
+        startWidth = th.offsetWidth;
+        resizer.classList.add("resizing");
+        document.body.style.cursor = "col-resize";
+      };
+
+      const onMove = (clientX) => {
+        if (!startX) return;
+        const width = startWidth + (clientX - startX);
+        if (width > 45) { // Ancho mínimo de seguridad
+          th.style.width = width + "px";
+        }
+      };
+
+      const onEnd = () => {
+        startX = null;
+        resizer.classList.remove("resizing");
+        document.body.style.cursor = "";
+      };
+
+      // Eventos de ratón
+      resizer.addEventListener("mousedown", (e) => {
+        onStart(e.clientX);
+        const mouseMoveHandler = (e) => onMove(e.clientX);
+        const mouseUpHandler = () => {
+          onEnd();
+          document.removeEventListener("mousemove", mouseMoveHandler);
+          document.removeEventListener("mouseup", mouseUpHandler);
+        };
+        document.addEventListener("mousemove", mouseMoveHandler);
+        document.addEventListener("mouseup", mouseUpHandler);
+      });
+
+      // Eventos táctiles para móviles
+      resizer.addEventListener("touchstart", (e) => {
+        if (e.touches.length === 1) {
+          onStart(e.touches[0].clientX);
+        }
+      }, { passive: true });
+
+      resizer.addEventListener("touchmove", (e) => {
+        if (e.touches.length === 1) {
+          onMove(e.touches[0].clientX);
+        }
+      }, { passive: true });
+
+      resizer.addEventListener("touchend", onEnd);
+      resizer.addEventListener("touchcancel", onEnd);
+    }
+
+    async function updateCell(input) {
+      const row = input.dataset.row;
+      const col = input.dataset.col;
+      const value = input.value;
+
+      if (value === input.dataset.original) return;
+
+      input.classList.add("saving");
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ row, col, value })
+        });
+
+        const result = await res.json();
+        if (result.status === "success") {
+          input.classList.remove("saving");
+          input.classList.add("saved");
+          input.dataset.original = value;
+          setTimeout(() => input.classList.remove("saved"), 1000);
+        } else {
+          throw new Error(result.message);
+        }
+      } catch (err) {
+        input.classList.remove("saving");
+        input.value = input.dataset.original;
+        alert("No se pudo guardar el cambio. Comprueba la conexión.");
+        console.error(err);
+      }
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
