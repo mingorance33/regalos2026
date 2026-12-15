@@ -11,45 +11,44 @@
     h1 { font-size: 1.1rem; margin: 0; }
     .status { font-size: 0.8rem; padding: 4px 8px; border-radius: 4px; background: #e0e0e0; }
 
-    .table-container {
-      overflow-x: auto;
-      background: #fff;
-      border-radius: 8px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    .table-container { 
+      overflow-x: auto; 
+      background: #fff; 
+      border-radius: 8px; 
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1); 
       -webkit-overflow-scrolling: touch;
       user-select: none;
     }
 
-    table {
-      border-collapse: collapse;
-      table-layout: fixed; /* Clave para permitir redimensionamiento libre */
+    table { 
+      border-collapse: collapse; 
+      table-layout: fixed;
       width: max-content;
     }
 
-    th, td {
-      border: 1px solid #e1e4e8;
-      padding: 6px 8px;
-      font-size: 0.9rem;
+    th, td { 
+      border: 1px solid #e1e4e8; 
+      padding: 6px 8px; 
+      font-size: 0.9rem; 
       vertical-align: middle;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    th {
-      background: #fafbfc;
-      position: relative;
-      font-weight: 600;
+    th { 
+      background: #fafbfc; 
+      position: relative; 
+      font-weight: 600; 
       z-index: 1;
-      padding-right: 18px; /* Espacio para no tapar el tirador */
+      padding-right: 18px;
     }
 
-    /* Tirador táctil para arrastrar y cambiar ancho */
     .resizer {
       position: absolute;
       top: 0;
       right: 0;
-      width: 16px; /* Ancho táctil generoso para el dedo */
+      width: 16px;
       height: 100%;
       cursor: col-resize;
       touch-action: none;
@@ -89,6 +88,14 @@
       box-shadow: 0 0 0 2px rgba(0, 102, 204, 0.2);
     }
 
+    input.cell-check {
+      width: 22px;
+      height: 22px;
+      cursor: pointer;
+      accent-color: #0066cc;
+      vertical-align: middle;
+    }
+
     .saving { background: #fff8db !important; }
     .saved { background: #e6ffed !important; transition: background 0.5s ease; }
 
@@ -118,8 +125,8 @@
   </div>
 
   <script>
-    // Tu URL de Google Apps Script
-     const API_URL = "https://script.google.com/macros/s/AKfycbzmocgboGFqikIzXgVS5PAv9pwEPThr1svVdwEmmXHxe51-Xdho04TY4xklrp6N8M8t/exec";
+    // PEGA AQUÍ TU URL DE APPS SCRIPT (terminada en /exec)
+    const API_URL = "PEGA_AQUI_TU_URL_DE_APPS_SCRIPT";
 
     async function loadData() {
       const statusEl = document.getElementById("status");
@@ -155,38 +162,43 @@
           const el = rIdx === 0 ? document.createElement("th") : document.createElement("td");
 
           if (rIdx === 0) {
-            // Contenedor de texto del encabezado
             const spanText = document.createElement("span");
             spanText.textContent = cellVal;
             el.appendChild(spanText);
 
-            // Ancho inicial por defecto (primera columna más ancha, resto compacta)
             if (cIdx === 0) {
               el.style.width = "240px";
             } else {
               el.style.width = "90px";
             }
 
-            // Tirador para redimensionar la columna
             const resizer = document.createElement("div");
             resizer.className = "resizer";
             el.appendChild(resizer);
             attachResizable(resizer, el);
 
           } else {
+            const isCheckbox = cellVal === "TRUE" || cellVal === "FALSE" || typeof cellVal === "boolean";
             const input = document.createElement("input");
-            input.className = "cell-edit";
-            input.value = cellVal !== undefined ? cellVal : "";
 
             input.dataset.row = rIdx + 1;
             input.dataset.col = cIdx + 1;
-            input.dataset.original = input.value;
+
+            if (isCheckbox) {
+              input.type = "checkbox";
+              input.className = "cell-check";
+              input.checked = (cellVal === "TRUE" || cellVal === true);
+              el.style.textAlign = "center";
+            } else {
+              input.className = "cell-edit";
+              input.value = cellVal !== undefined ? cellVal : "";
+              input.dataset.original = input.value;
+              input.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") input.blur();
+              });
+            }
 
             input.addEventListener("change", () => updateCell(input));
-            input.addEventListener("keydown", (e) => {
-              if (e.key === "Enter") input.blur();
-            });
-
             el.appendChild(input);
           }
           tr.appendChild(el);
@@ -195,7 +207,6 @@
       });
     }
 
-    // Lógica para redimensionar con el ratón o con el dedo
     function attachResizable(resizer, th) {
       let startX, startWidth;
 
@@ -209,7 +220,7 @@
       const onMove = (clientX) => {
         if (!startX) return;
         const width = startWidth + (clientX - startX);
-        if (width > 45) { // Ancho mínimo de seguridad
+        if (width > 45) {
           th.style.width = width + "px";
         }
       };
@@ -220,7 +231,6 @@
         document.body.style.cursor = "";
       };
 
-      // Eventos de ratón
       resizer.addEventListener("mousedown", (e) => {
         onStart(e.clientX);
         const mouseMoveHandler = (e) => onMove(e.clientX);
@@ -233,7 +243,6 @@
         document.addEventListener("mouseup", mouseUpHandler);
       });
 
-      // Eventos táctiles para móviles
       resizer.addEventListener("touchstart", (e) => {
         if (e.touches.length === 1) {
           onStart(e.touches[0].clientX);
@@ -253,11 +262,13 @@
     async function updateCell(input) {
       const row = input.dataset.row;
       const col = input.dataset.col;
-      const value = input.value;
+      const isCheckbox = input.type === "checkbox";
+      const value = isCheckbox ? input.checked : input.value;
+      const visualTarget = isCheckbox ? input.parentElement : input;
 
-      if (value === input.dataset.original) return;
+      if (!isCheckbox && value === input.dataset.original) return;
 
-      input.classList.add("saving");
+      visualTarget.classList.add("saving");
 
       try {
         const res = await fetch(API_URL, {
@@ -268,16 +279,20 @@
 
         const result = await res.json();
         if (result.status === "success") {
-          input.classList.remove("saving");
-          input.classList.add("saved");
-          input.dataset.original = value;
-          setTimeout(() => input.classList.remove("saved"), 1000);
+          visualTarget.classList.remove("saving");
+          visualTarget.classList.add("saved");
+          if (!isCheckbox) input.dataset.original = value;
+          setTimeout(() => visualTarget.classList.remove("saved"), 1000);
         } else {
           throw new Error(result.message);
         }
       } catch (err) {
-        input.classList.remove("saving");
-        input.value = input.dataset.original;
+        visualTarget.classList.remove("saving");
+        if (isCheckbox) {
+          input.checked = !input.checked;
+        } else {
+          input.value = input.dataset.original;
+        }
         alert("No se pudo guardar el cambio. Comprueba la conexión.");
         console.error(err);
       }
